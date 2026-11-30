@@ -1,0 +1,49 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="Texture2D" path="res://assets/textures/env/fx_rain_streak.png" id="1"]
+
+[sub_resource type="Gradient" id="1"]
+offsets = PackedFloat32Array(0, 0.72, 1)
+colors = PackedColorArray(0.58, 0.72, 0.95, 0, 0.58, 0.72, 0.95, 0.38, 0.58, 0.72, 0.95, 0)
+
+[sub_resource type="GradientTexture1D" id="2"]
+gradient = SubResource("1")
+
+[sub_resource type="ParticleProcessMaterial" id="3"]
+particle_flag_disable_z = false
+emission_shape = 3
+emission_box_extents = Vector3(8, 0.2, 8)
+direction = Vector3(-0.08, -1, 0.025)
+spread = 3.0
+initial_velocity_min = 12.0
+initial_velocity_max = 17.0
+gravity = Vector3(0, -8, 0)
+scale_min = 0.72
+scale_max = 1.18
+color_ramp = SubResource("2")
+
+[sub_resource type="StandardMaterial3D" id="4"]
+transparency = 1
+depth_draw_mode = 2
+shading_mode = 0
+vertex_color_use_as_albedo = true
+albedo_color = Color(0.38, 0.50, 0.72, 1)
+albedo_texture = ExtResource("1")
+billboard_mode = 3
+billboard_keep_scale = true
+particles_anim_h_frames = 1
+particles_anim_v_frames = 1
+particles_anim_loop = false
+
+[sub_resource type="QuadMesh" id="5"]
+material = SubResource("4")
+size = Vector2(0.032, 0.58)
+orientation = 1
+
+[node name="EnvRainStreaks" type="GPUParticles3D"]
+amount = 260
+lifetime = 0.72
+preprocess = 0.72
+visibility_aabb = AABB(-9, -4, -9, 18, 8, 18)
+process_material = SubResource("3")
+draw_pass_1 = SubResource("5")

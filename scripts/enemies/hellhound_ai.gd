@@ -13,6 +13,7 @@ var move_speed: float = 6.3
 var attack_damage: float = 35.0
 var is_dead: bool = false
 var _attack_cd: float = 0.0
+var _attack_windup: float = -1.0
 var _repath_cd: float = 0.0
 var _anim_player: AnimationPlayer = null
 var _current_anim: String = ""
@@ -35,6 +36,7 @@ func _ready() -> void:
 	if ResourceLoader.exists("res://assets/models/characters/hellhound.glb"):
 		var inst := (load("res://assets/models/characters/hellhound.glb") as PackedScene).instantiate()
 		model_root.add_child(inst)
+		_tune_hellhound_materials(inst)
 		_find_anim(inst)
 	if ember_trail != null:
 		ember_trail.emitting = true
@@ -79,6 +81,30 @@ func _trigger_spawn_lightning() -> void:
 			spk.global_position = global_position + Vector3(0, 0.7, 0)
 
 
+func _tune_hellhound_materials(root: Node) -> void:
+	for node in root.find_children("", "MeshInstance3D", true, false):
+		var mi := node as MeshInstance3D
+		if mi == null or mi.mesh == null:
+			continue
+		for surface_idx in range(mi.mesh.get_surface_count()):
+			var mat: Material = mi.get_active_material(surface_idx)
+			if not (mat is StandardMaterial3D):
+				continue
+			var src := mat as StandardMaterial3D
+			var tuned := src.duplicate() as StandardMaterial3D
+			var changed := false
+			if src.resource_name.contains("HellhoundHide"):
+				tuned.albedo_color = Color(0.48, 0.38, 0.32, 1.0)
+				tuned.emission_energy_multiplier = minf(tuned.emission_energy_multiplier, 0.72)
+				tuned.roughness = 0.82
+				changed = true
+			elif src.resource_name.contains("MoltenMagma") or src.resource_name.contains("HoundEye"):
+				tuned.emission_energy_multiplier = maxf(tuned.emission_energy_multiplier, 2.8)
+				changed = true
+			if changed:
+				mi.set_surface_override_material(surface_idx, tuned)
+
+
 func _find_anim(n: Node) -> void:
 	if n is AnimationPlayer and _anim_player == null:
 		_anim_player = n as AnimationPlayer
@@ -108,15 +134,20 @@ func _physics_process(delta: float) -> void:
 		return
 
 	var dist := global_position.distance_to(player.global_position)
-	if dist <= 1.75:
+	if dist <= 1.75 or _attack_windup >= 0.0:
 		velocity.x = 0.0
 		velocity.z = 0.0
 		_face_direction((player.global_position - global_position).normalized(), delta)
-		if _attack_cd <= 0.0:
+		if _attack_windup >= 0.0:
+			_attack_windup -= delta
+			if _attack_windup <= 0.0:
+				_attack_windup = -1.0
+				if dist <= 2.05 and player.has_method("take_damage"):
+					player.take_damage(attack_damage)
+		elif _attack_cd <= 0.0 and dist <= 1.75:
 			_attack_cd = 1.0
+			_attack_windup = 0.28
 			_play_anim("Attack", true)
-			if player.has_method("take_damage"):
-				player.take_damage(attack_damage)
 		return
 
 	_repath_cd -= delta

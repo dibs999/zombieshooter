@@ -386,7 +386,7 @@ func _animate_viewmodel(delta: float) -> void:
 
 	if is_meleeing:
 		var t := clampf(1.0 - (_melee_timer / MELEE_DURATION), 0.0, 1.0)
-		target_pos = Vector3(0.14 - t * 0.34, -0.13 - sin(t * PI) * 0.02, -0.28 - sin(t * PI) * 0.28)
+		target_pos = hip_pos + Vector3(-t * 0.34, -sin(t * PI) * 0.02, -sin(t * PI) * 0.28)
 		target_rot = Vector3(-0.4, 0.9 - t * 1.8, 0.6)
 	else:
 		if is_reloading:
@@ -594,7 +594,9 @@ func _equip_weapon(idx: int) -> void:
 	var wid := str(cur.get("id", "m1911"))
 	var model_path := str(WeaponDB.get_stat(cur, "model"))
 	if ResourceLoader.exists(model_path):
-		var inst := (load(model_path) as PackedScene).instantiate()
+		var inst := (load(model_path) as PackedScene).instantiate() as Node3D
+		var view_scale_value = WeaponDB.get_stat(cur, "view_scale")
+		inst.scale = Vector3.ONE * (float(view_scale_value) if view_scale_value != null else 1.0)
 		model_holder.add_child(inst)
 		_cache_weapon_parts(inst)
 		if bool(cur.get("packed", false)):
@@ -605,10 +607,14 @@ func _equip_weapon(idx: int) -> void:
 	hands_root.name = "FirstPersonHands"
 	model_holder.add_child(hands_root)
 	if ResourceLoader.exists("res://assets/models/weapons/fp_right_hand.glb"):
-		var rh := (load("res://assets/models/weapons/fp_right_hand.glb") as PackedScene).instantiate()
+		var rh := (load("res://assets/models/weapons/fp_right_hand.glb") as PackedScene).instantiate() as Node3D
+		rh.scale = Vector3.ONE * 0.68
+		_tune_hand_materials(rh)
 		hands_root.add_child(rh)
 	if ResourceLoader.exists("res://assets/models/weapons/fp_left_hand.glb"):
 		var lh := (load("res://assets/models/weapons/fp_left_hand.glb") as PackedScene).instantiate() as Node3D
+		lh.scale = Vector3.ONE * 0.68
+		_tune_hand_materials(lh)
 		var xform: Dictionary = _get_support_hand_transform(wid)
 		lh.position = xform["pos"]
 		lh.rotation = xform["rot"]
@@ -623,6 +629,34 @@ func _equip_weapon(idx: int) -> void:
 		_kick_pos = Vector3(0.0, -0.05, 0.04)
 		_kick_rot = Vector3(-0.10, 0.0, 0.0)
 	emit_hud()
+
+
+func _tune_hand_materials(root: Node) -> void:
+	for node in root.find_children("", "MeshInstance3D", true, false):
+		var mi := node as MeshInstance3D
+		if mi == null or mi.mesh == null:
+			continue
+		for surface_idx in range(mi.mesh.get_surface_count()):
+			var mat: Material = mi.get_active_material(surface_idx)
+			if not (mat is StandardMaterial3D):
+				continue
+			var src := mat as StandardMaterial3D
+			var tuned := src.duplicate() as StandardMaterial3D
+			var changed := true
+			match src.resource_name:
+				"FPSkin":
+					tuned.albedo_color = Color(0.68, 0.52, 0.43, 1.0)
+					tuned.roughness = 0.76
+				"SleeveWool", "KnitCuff":
+					tuned.albedo_color = Color(0.46, 0.48, 0.38, 1.0)
+					tuned.roughness = 0.94
+				"TacticalLeather", "GloveReinforceLeather":
+					tuned.albedo_color = Color(0.46, 0.38, 0.31, 1.0)
+					tuned.roughness = 0.68
+				_:
+					changed = false
+			if changed:
+				mi.set_surface_override_material(surface_idx, tuned)
 
 
 func _cache_weapon_parts(weapon_inst: Node) -> void:

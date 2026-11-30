@@ -46,6 +46,8 @@ const SFX_PATHS := {
 	"footstep_metal": "res://assets/audio/ui/footstep_metal.wav",
 	"slide_scrape": "res://assets/audio/ui/slide_scrape.wav",
 	"bunker_ambience": "res://assets/audio/ambience/bunker_ambience.wav",
+	"rain_loop": "res://assets/audio/ambience/rain_loop.wav",
+	"thunder_roll": "res://assets/audio/ambience/thunder_roll.wav",
 }
 
 var _streams: Dictionary = {}
@@ -54,6 +56,8 @@ var _pool_3d: Array[AudioStreamPlayer3D] = []
 var _idx_2d: int = 0
 var _idx_3d: int = 0
 var _ambience_player: AudioStreamPlayer
+var _rain_player: AudioStreamPlayer
+var _thunder_timer: float = 14.0
 
 
 func _ready() -> void:
@@ -78,6 +82,17 @@ func _ready() -> void:
 
 	_ambience_player = AudioStreamPlayer.new()
 	add_child(_ambience_player)
+	_rain_player = AudioStreamPlayer.new()
+	add_child(_rain_player)
+
+
+func _process(delta: float) -> void:
+	if _rain_player == null or not _rain_player.playing:
+		return
+	_thunder_timer -= delta
+	if _thunder_timer <= 0.0:
+		_thunder_timer = randf_range(24.0, 48.0)
+		play_2d("thunder_roll", 0.10, -10.5)
 
 
 func play_2d(key: String, pitch_jitter: float = 0.04, volume_db: float = 0.0) -> void:
@@ -108,25 +123,37 @@ func play_3d(key: String, pos: Vector3, pitch_jitter: float = 0.06, volume_db: f
 
 func start_ambience() -> void:
 	var stream: AudioStream = _streams.get("bunker_ambience", null)
-	if stream == null:
-		return
-	if stream is AudioStreamWAV:
-		(stream as AudioStreamWAV).loop_mode = AudioStreamWAV.LOOP_FORWARD
-	_ambience_player.stream = stream
-	_ambience_player.volume_db = -12.0 + linear_to_db(maxf(0.001, SettingsManager.sfx_volume))
-	if not _ambience_player.playing:
-		_ambience_player.play()
+	if stream != null:
+		if stream is AudioStreamWAV:
+			(stream as AudioStreamWAV).loop_mode = AudioStreamWAV.LOOP_FORWARD
+		_ambience_player.stream = stream
+		_ambience_player.volume_db = -12.0 + linear_to_db(maxf(0.001, SettingsManager.sfx_volume))
+		if not _ambience_player.playing:
+			_ambience_player.play()
+	var rain: AudioStream = _streams.get("rain_loop", null)
+	if rain != null:
+		if rain is AudioStreamWAV:
+			(rain as AudioStreamWAV).loop_mode = AudioStreamWAV.LOOP_FORWARD
+		_rain_player.stream = rain
+		_rain_player.volume_db = -17.0 + linear_to_db(maxf(0.001, SettingsManager.sfx_volume))
+		if not _rain_player.playing:
+			_rain_player.play()
+		_thunder_timer = randf_range(10.0, 22.0)
 
 
 func stop_ambience() -> void:
 	if _ambience_player and _ambience_player.playing:
 		_ambience_player.stop()
+	if _rain_player and _rain_player.playing:
+		_rain_player.stop()
 
 
 func _exit_tree() -> void:
 	stop_ambience()
 	if _ambience_player:
 		_ambience_player.stream = null
+	if _rain_player:
+		_rain_player.stream = null
 	for p2 in _pool_2d:
 		if p2:
 			p2.stop()
