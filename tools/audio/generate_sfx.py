@@ -220,6 +220,32 @@ def make_ui_and_machine_sfx():
     hum = 0.15 * np.sin(2.0 * np.pi * 55.0 * t) + 0.08 * np.sin(2.0 * np.pi * 110.0 * t)
     save_wav(f"{OUT_AMBIENCE}/bunker_ambience.wav", wind / (np.max(np.abs(wind)) + 1e-6) * 0.55 + hum, gain=0.5)
 
+    # Rain hiss and sparse roof/puddle ticks, 5s seamless loop
+    t = t_arr(5.0)
+    rng = np.random.default_rng(218)
+    white = rng.uniform(-1.0, 1.0, len(t)).astype(np.float32)
+    spectrum = np.fft.rfft(white)
+    freq_shape = np.exp(-np.linspace(0.0, 3.4, len(t) // 2 + 1))
+    rain = np.fft.irfft(spectrum * freq_shape)
+    rain = rain / (np.max(np.abs(rain)) + 1e-6) * 0.38
+    for _ in range(42):
+        idx = int(rng.integers(0, len(t) - 480))
+        tick_len = 210 + int(rng.integers(0, 180))
+        env = np.exp(-np.linspace(0.0, 9.0, tick_len))
+        carrier = np.sin(2.0 * np.pi * rng.uniform(1200.0, 3200.0) * np.arange(tick_len) / SAMPLE_RATE)
+        rain[idx:idx + tick_len] += carrier * env * rng.uniform(0.018, 0.045)
+    save_wav(f"{OUT_AMBIENCE}/rain_loop.wav", rain, gain=0.62)
+
+    # Distant thunder rumble, 4s one-shot
+    t = t_arr(4.0)
+    rng = np.random.default_rng(115)
+    white = rng.uniform(-1.0, 1.0, len(t)).astype(np.float32)
+    rumble = np.fft.irfft(np.fft.rfft(white) * np.exp(-np.linspace(0.0, 8.0, len(t) // 2 + 1)))
+    tremor = 0.72 + 0.28 * np.sin(2.0 * np.pi * 7.0 * t + 0.8 * np.sin(2.0 * np.pi * 1.7 * t))
+    env = (1.0 - np.exp(-t * 5.0)) * np.exp(-t * 1.35)
+    thunder = rumble / (np.max(np.abs(rumble)) + 1e-6) * env * tremor
+    save_wav(f"{OUT_AMBIENCE}/thunder_roll.wav", thunder, gain=0.78)
+
 
 if __name__ == "__main__":
     make_weapons_sfx()

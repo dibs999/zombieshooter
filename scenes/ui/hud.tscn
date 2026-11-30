@@ -97,12 +97,12 @@ content_margin_right = 16.0
 content_margin_bottom = 3.0
 
 [sub_resource type="StyleBoxFlat" id="9"]
-bg_color = Color(0.05, 0.05, 0.06, 0.78)
+bg_color = Color(0.05, 0.05, 0.06, 0.30)
 border_width_left = 1
 border_width_top = 1
 border_width_right = 4
 border_width_bottom = 1
-border_color = Color(0.55, 0.44, 0.24, 0.75)
+border_color = Color(0.55, 0.44, 0.24, 0.24)
 corner_radius_top_left = 5
 corner_radius_top_right = 5
 corner_radius_bottom_right = 5
@@ -372,7 +372,6 @@ theme_override_colors/font_color = Color(1, 0.87, 0.34, 1)
 theme_override_colors/font_outline_color = Color(0.05, 0.04, 0.02, 0.95)
 theme_override_constants/outline_size = 7
 theme_override_font_sizes/font_size = 40
-theme_override_styles/normal = SubResource("8")
 text = "500"
 
 [node name="DeltaBox" type="VBoxContainer" parent="BottomLeft/PointsRow"]

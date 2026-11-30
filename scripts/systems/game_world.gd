@@ -552,6 +552,14 @@ func _build_props_and_atmosphere() -> void:
 	]:
 		_place_visual_model("res://assets/models/env_cc0/boulder_01.glb", out_rock[0], out_rock[1], out_rock[2])
 
+	# Bomb-damaged plaster patches exposing the brickwork beneath otherwise flat concrete walls.
+	_add_exposed_wall_damage()
+
+	# Dense visual battle litter: broken brick, charred planks and bent metal scraps.
+	# These tiny non-colliding pieces are SurfaceTool-batched by material/zone, so they add
+	# foreground texture without adding dozens of draw calls or navigation blockers.
+	_scatter_battle_debris()
+
 	# Moonlight Volumetric Cones streaming over Spawn Courtyard & North Yard
 	_add_light_shaft(Vector3(-1.5, 3.6, -1.0), Vector3(18, 0, -12), 2.4, 9.0)
 	_add_light_shaft(Vector3(3.2, 3.6, 1.8), Vector3(18, 0, -12), 2.0, 9.0)
@@ -590,8 +598,8 @@ func _build_props_and_atmosphere() -> void:
 	var spawn_sky_fill := OmniLight3D.new()
 	spawn_sky_fill.position = Vector3(0.0, 4.4, 2.2)
 	spawn_sky_fill.light_color = Color(0.44, 0.62, 0.90)
-	spawn_sky_fill.light_energy = 0.72
-	spawn_sky_fill.omni_range = 16.0
+	spawn_sky_fill.light_energy = 0.34
+	spawn_sky_fill.omni_range = 12.0
 	_setup_light_fade(spawn_sky_fill, 28.0, 8.0)
 	geo_root.add_child(spawn_sky_fill)
 
@@ -814,6 +822,19 @@ func _build_env_fx() -> void:
 		for fp in [Vector3(0.0, 0.25, 1.5), Vector3(2.2, 0.25, -34.0)]:
 			var inst := s_fog.instantiate() as Node3D
 			inst.position = fp
+			fx_root.add_child(inst)
+			_register_fx_particles(inst)
+
+	if ResourceLoader.exists("res://scenes/fx/env_rain_streaks.tscn"):
+		var s_rain := load("res://scenes/fx/env_rain_streaks.tscn") as PackedScene
+		for rp in [
+			Vector3(0.0, 4.8, 1.5),
+			Vector3(0.5, 4.7, -34.5),
+			Vector3(18.5, 4.6, -36.0),
+			Vector3(-17.0, 4.5, -1.0),
+		]:
+			var inst := s_rain.instantiate() as Node3D
+			inst.position = rp
 			fx_root.add_child(inst)
 			_register_fx_particles(inst)
 
@@ -1041,6 +1062,84 @@ func _add_header(p1: Vector2, p2: Vector2, bottom_y: float, top_y: float, thick:
 	mi.mesh = bm
 	sb.add_child(mi)
 	geo_root.add_child(sb)
+
+
+func _add_exposed_wall_damage() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 45115
+	var patches := [
+		[Vector3(-6.4, 2.15, -7.735), 2.4, 1.45, "z", 8],
+		[Vector3(6.7, 2.45, -7.735), 2.0, 1.25, "z", 7],
+		[Vector3(-9.735, 2.0, 4.8), 1.9, 1.25, "x", 7],
+		[Vector3(9.735, 2.2, -3.8), 2.2, 1.35, "x", 8],
+		[Vector3(-18.5, 2.15, -7.735), 2.5, 1.4, "z", 8],
+		[Vector3(18.6, 2.25, -7.735), 2.4, 1.35, "z", 8],
+		[Vector3(-6.5, 2.4, -21.735), 2.8, 1.5, "z", 9],
+		[Vector3(8.4, 2.0, -21.735), 2.2, 1.25, "z", 7],
+		[Vector3(4.0, 2.3, -41.735), 2.6, 1.45, "z", 8],
+	]
+	for patch in patches:
+		var center: Vector3 = patch[0]
+		var width: float = patch[1]
+		var height: float = patch[2]
+		var plane_axis: String = patch[3]
+		var pieces: int = patch[4]
+		var nx := maxi(3, int(round(sqrt(float(pieces)) * 1.35)))
+		var ny := maxi(2, int(round(sqrt(float(pieces)) * 0.78)))
+		var cell_w := width / float(nx)
+		var cell_h := height / float(ny)
+		for ix in range(nx):
+			for iy in range(ny):
+				var nx_norm := (float(ix) + 0.5) / float(nx) * 2.0 - 1.0
+				var ny_norm := (float(iy) + 0.5) / float(ny) * 2.0 - 1.0
+				var mask_dist := nx_norm * nx_norm * 0.82 + ny_norm * ny_norm * 1.12
+				if mask_dist + rng.randf_range(-0.24, 0.24) > 0.92:
+					continue
+				var hoff := nx_norm * width * 0.5 + rng.randf_range(-cell_w * 0.08, cell_w * 0.08)
+				var voff := ny_norm * height * 0.5 + rng.randf_range(-cell_h * 0.08, cell_h * 0.08)
+				var size := Vector3(cell_w * 1.02, cell_h * 1.02, 0.035)
+				var pos := center + Vector3(hoff, voff, 0.0)
+				if plane_axis == "x":
+					size = Vector3(0.035, cell_h * 1.02, cell_w * 1.02)
+					pos = center + Vector3(0.0, voff, hoff)
+				_queue_batch_box(size, Transform3D(Basis.IDENTITY, pos), _mat_brick)
+
+
+func _scatter_battle_debris() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1151945
+	var clusters := [
+		[Vector2(-1.4, -2.0), 3.9, 34],
+		[Vector2(-6.5, 6.5), 2.8, 18],
+		[Vector2(6.8, -5.8), 2.7, 18],
+		[Vector2(-17.0, 0.2), 4.8, 24],
+		[Vector2(17.0, -0.6), 4.6, 22],
+		[Vector2(0.5, -15.5), 5.6, 28],
+		[Vector2(2.0, -34.4), 5.2, 30],
+		[Vector2(17.8, -35.0), 4.4, 22],
+	]
+	for cluster in clusters:
+		var center: Vector2 = cluster[0]
+		var radius: float = cluster[1]
+		var count: int = cluster[2]
+		for i in range(count):
+			var ang := rng.randf_range(0.0, TAU)
+			var dist := sqrt(rng.randf()) * radius
+			var px := center.x + cos(ang) * dist
+			var pz := center.y + sin(ang) * dist
+			var kind := rng.randi_range(0, 9)
+			var mat: Material = _mat_brick
+			var size := Vector3(rng.randf_range(0.11, 0.38), rng.randf_range(0.035, 0.12), rng.randf_range(0.08, 0.28))
+			if kind >= 5 and kind < 8:
+				mat = _mat_wood
+				size = Vector3(rng.randf_range(0.055, 0.11), rng.randf_range(0.025, 0.055), rng.randf_range(0.45, 1.18))
+			elif kind >= 8:
+				mat = _mat_steel
+				size = Vector3(rng.randf_range(0.16, 0.48), rng.randf_range(0.018, 0.055), rng.randf_range(0.08, 0.32))
+			var pos := Vector3(px, size.y * 0.5 + 0.012, pz)
+			var rot := Basis(Vector3.UP, rng.randf_range(0.0, TAU))
+			_queue_batch_box(size, Transform3D(rot, pos), mat)
+	_flush_arch_batches()
 
 
 func _place_prop(model_path: String, pos: Vector3, rot_y_deg: float, col_size: Vector3, col_offset: Vector3, glow_color: Color = Color.BLACK, glow_energy: float = 0.0) -> void:

@@ -65,6 +65,8 @@ func _ready() -> void:
 	revive_panel.visible = false
 	reload_hint.visible = false
 	pap_badge.visible = false
+	hp_bar.modulate.a = 0.0
+	stam_bar.modulate.a = 0.0
 
 	GameManager.points_changed.connect(_on_points_changed)
 	GameManager.round_changed.connect(_on_round_changed)
@@ -281,11 +283,14 @@ func _on_health_changed(hp: float, max_hp: float) -> void:
 	_hp_ratio = clampf(hp / maxf(1.0, max_hp), 0.0, 1.0)
 	hp_bar.max_value = max_hp
 	hp_bar.value = hp
+	hp_bar.modulate.a = 0.0 if _hp_ratio >= 0.985 else clampf((1.0 - _hp_ratio) * 2.4, 0.28, 0.92)
 
 
 func _on_stamina_changed(stam: float, max_stam: float) -> void:
 	stam_bar.max_value = max_stam
 	stam_bar.value = stam
+	var stamina_ratio := clampf(stam / maxf(1.0, max_stam), 0.0, 1.0)
+	stam_bar.modulate.a = 0.0 if stamina_ratio >= 0.985 else 0.58
 
 
 func _on_downed_changed(downed: bool, progress: float) -> void:

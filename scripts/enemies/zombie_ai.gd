@@ -29,6 +29,7 @@ var is_arm_l_severed: bool = false
 var is_arm_r_severed: bool = false
 
 var _attack_cd: float = 0.0
+var _attack_windup: float = -1.0
 var _tear_cd: float = 0.0
 var _groan_cd: float = 2.0
 var _repath_cd: float = 0.0
@@ -52,6 +53,7 @@ var _stump_arm_l: Node3D = null
 var _stump_arm_r: Node3D = null
 var _stump_legs: Node3D = null
 var _player: Node3D = null
+var _eye_glows: Array[Sprite3D] = []
 var _head_sync_tick: int = 0
 var _head_synced_once: bool = false
 
@@ -137,6 +139,7 @@ func _load_variant_model() -> void:
 	_stump_arm_l = null
 	_stump_arm_r = null
 	_stump_legs = null
+	_eye_glows.clear()
 
 	var model_path := "res://assets/models/characters/zombie_%s.glb" % variant
 	if ResourceLoader.exists(model_path):
@@ -156,6 +159,7 @@ func _load_variant_model() -> void:
 		for snode in [_stump_head, _stump_arm_l, _stump_arm_r, _stump_legs]:
 			if snode != null:
 				snode.visible = false
+		_add_eye_glows(inst)
 
 		if is_crawler:
 			_configure_crawler_collision_and_visuals()
@@ -163,6 +167,36 @@ func _load_variant_model() -> void:
 			head_area.position.y = 1.94 if is_brute else 1.62
 			body_area.position.y = 1.08 if is_brute else 0.88
 			($BodyCollision as CollisionShape3D).position.y = 1.08 if is_brute else 0.90
+
+
+func _add_eye_glows(inst: Node3D) -> void:
+	if variant == "crawler" or not ResourceLoader.exists("res://assets/textures/env/fx_ember_glow.png"):
+		return
+	var tex := load("res://assets/textures/env/fx_ember_glow.png") as Texture2D
+	var eye_y := 1.632
+	var eye_z := -0.146
+	var eye_x := 0.032
+	if is_brute:
+		eye_y = 2.099
+		eye_z = -0.182
+		eye_x = 0.040
+	elif variant == "scientist":
+		eye_y = 1.624
+	elif variant == "worker":
+		eye_y = 1.664
+	for side in [-1.0, 1.0]:
+		var glow := Sprite3D.new()
+		glow.name = "EyeGlowL" if side < 0.0 else "EyeGlowR"
+		glow.texture = tex
+		glow.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		glow.shaded = false
+		glow.transparent = true
+		glow.double_sided = false
+		glow.modulate = Color(1.0, 0.20, 0.015, 0.78)
+		glow.pixel_size = 0.00052
+		glow.position = Vector3(eye_x * side, eye_y, eye_z)
+		inst.add_child(glow)
+		_eye_glows.append(glow)
 
 
 func _configure_crawler_collision_and_visuals() -> void:
@@ -324,15 +358,21 @@ func _process_chasing(delta: float) -> void:
 		return
 
 	var dist := global_position.distance_to(player.global_position)
-	if dist <= 1.85:
+	if dist <= 1.85 or _attack_windup >= 0.0:
 		velocity.x = 0.0
 		velocity.z = 0.0
 		_face_direction((player.global_position - global_position).normalized(), delta)
-		if _attack_cd <= 0.0:
+		if _attack_windup >= 0.0:
+			_attack_windup -= delta
+			if _attack_windup <= 0.0:
+				_attack_windup = -1.0
+				if dist <= 2.15 and player.has_method("take_damage"):
+					player.take_damage(attack_damage)
+		elif _attack_cd <= 0.0 and dist <= 1.85:
 			_attack_cd = 1.15
+			_attack_windup = 0.34 if is_crawler else (0.46 if is_brute else 0.38)
 			_play_anim("Crawl" if is_crawler else "Attack", true)
-			if player.has_method("take_damage"):
-				player.take_damage(attack_damage)
+			AudioManager.play_3d("zombie_groan_2", global_position, 0.10, -4.0)
 		return
 
 	_repath_cd -= delta
@@ -444,6 +484,9 @@ func _dismember_head(hit_dir: Vector3) -> void:
 		_stump_head.visible = true
 	head_area.set_deferred("monitoring", false)
 	head_area.set_deferred("monitorable", false)
+	for glow in _eye_glows:
+		if is_instance_valid(glow):
+			glow.visible = false
 	var head_origin := global_position + Vector3(0, 1.85 if is_brute else (0.50 if is_crawler else 1.56), 0)
 	if _skeleton != null and _head_bone_idx >= 0:
 		head_origin = _skeleton.to_global(_skeleton.get_bone_global_pose(_head_bone_idx).origin)
